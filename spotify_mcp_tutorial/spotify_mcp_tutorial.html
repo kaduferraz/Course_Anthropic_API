@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a Spotify MCP Server for Claude Code — Step by Step</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --panel:#ffffff; --ink:#1d1d1b; --muted:#5f5d57; --line:#e6e2d9;
+    --accent:#1a7f4b; --accent-soft:#e7f4ec; --why:#fff6df; --why-line:#e9c46a;
+    --concept:#eaf1fb; --concept-line:#7aa7e0; --warn:#fdecea; --warn-line:#e08a7a;
+    --check:#eef7ee; --check-line:#7cbf8a;
+    --code-bg:#1f2229; --code-ink:#e6e6e6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#16171a; --panel:#1d1f23; --ink:#ececea; --muted:#a6a39b; --line:#2e3036;
+      --accent:#4cc287; --accent-soft:#1d3127; --why:#2f2a1b; --why-line:#9c7f2e;
+      --concept:#1b2635; --concept-line:#46699b; --warn:#341f1d; --warn-line:#9b4e43;
+      --check:#1b2b1f; --check-line:#4d8a5a; --code-bg:#111317; }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .layout{display:grid;grid-template-columns:270px minmax(0,1fr);max-width:1240px;margin:0 auto}
+  nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 18px 28px 22px;border-right:1px solid var(--line)}
+  nav h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}
+  nav ol{list-style:none;margin:0;padding:0}
+  nav li{margin:2px 0}
+  nav a{display:flex;gap:8px;align-items:center;color:var(--ink);text-decoration:none;font-size:14px;padding:5px 8px;border-radius:6px}
+  nav a:hover{background:var(--accent-soft)}
+  nav a .dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+  nav a.done .dot{background:var(--accent);border-color:var(--accent)}
+  nav .progress{font-size:13px;color:var(--muted);margin:14px 8px 0}
+  main{padding:40px 48px 120px;min-width:0}
+  header.hero{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:12px}
+  header.hero h1{font-size:34px;line-height:1.2;margin:0 0 10px}
+  header.hero p{color:var(--muted);font-size:18px;margin:0;max-width:760px}
+  section{padding-top:28px;margin-top:20px;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:none}
+  h2{font-size:26px;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+  h2 .num{font-size:14px;background:var(--accent);color:#fff;border-radius:999px;padding:2px 10px;font-weight:600}
+  h3{font-size:19px;margin:28px 0 6px}
+  p,li{max-width:800px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+  .lead{color:var(--muted);font-size:17px;margin-top:0}
+  .box{border-left:4px solid;border-radius:8px;padding:12px 16px;margin:16px 0;max-width:820px}
+  .box > :first-child{margin-top:0} .box > :last-child{margin-bottom:0}
+  .box .label{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:4px}
+  .why{background:var(--why);border-color:var(--why-line)}
+  .concept{background:var(--concept);border-color:var(--concept-line)}
+  .warn{background:var(--warn);border-color:var(--warn-line)}
+  .check{background:var(--check);border-color:var(--check-line)}
+  .codewrap{position:relative;margin:14px 0 6px;max-width:900px}
+  .codehead{display:flex;justify-content:space-between;align-items:center;background:#2b2f38;color:#c9ccd3;font:12px ui-monospace,Menlo,Consolas,monospace;padding:6px 12px;border-radius:8px 8px 0 0}
+  .codehead button{background:#3b404b;color:#e6e6e6;border:0;border-radius:5px;padding:3px 10px;font:12px system-ui;cursor:pointer}
+  .codehead button:hover{background:#4a5160}
+  pre.code{margin:0;background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:0 0 8px 8px;overflow:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+  pre.code .c{color:#7f8b99;font-style:italic}
+  pre.code .s{color:#a8d08d}
+  pre.code .k{color:#d59cf0}
+  pre.code .d{color:#f0c674}
+  .explain{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;max-width:860px;margin:10px 0 18px;font-size:15px}
+  .explain dt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;align-self:start;white-space:nowrap}
+  .explain dd{margin:0}
+  table{border-collapse:collapse;margin:14px 0;max-width:880px;width:100%;font-size:15px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--panel)}
+  .diagram{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px 0;max-width:880px}
+  .node{background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;text-align:center;min-width:130px}
+  .node b{display:block;font-size:15px}
+  .node.hl{border-color:var(--accent)}
+  .arrow{color:var(--muted);font-size:13px;text-align:center}
+  .steps-flow{counter-reset:s;list-style:none;padding:0;max-width:820px}
+  .steps-flow li{counter-increment:s;position:relative;padding:8px 0 8px 42px}
+  .steps-flow li::before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;display:grid;place-items:center;font-size:14px}
+  .done-btn{margin-top:22px;display:inline-flex;gap:8px;align-items:center;background:var(--panel);border:1.5px solid var(--line);border-radius:8px;padding:8px 14px;font:600 14px system-ui;color:var(--ink);cursor:pointer}
+  .done-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .tree{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;max-width:620px;white-space:pre;overflow:auto}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:12px 0;max-width:880px}
+  details summary{cursor:pointer;font-weight:600}
+  .menu-toggle{display:none}
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr}
+    nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+    main{padding:24px 18px 80px}
+    .explain{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="toc">
+  <h2>Steps</h2>
+  <ol id="toc-list"></ol>
+  <div class="progress" id="progress"></div>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>🎧 Build a Spotify MCP Server for Claude Code</h1>
+  <p>A step-by-step, explain-every-line guide. You describe your music taste in plain language, and Claude reads your listening history, picks songs, and creates or edits playlists in your real Spotify account.</p>
+</header>
+
+<!-- ===================================================== -->
+<section id="s0" data-title="The big picture">
+<h2><span class="num">0</span> The big picture</h2>
+<p class="lead">Before writing code, understand the parts and what each one is responsible for.</p>
+
+<div class="diagram">
+  <div class="node"><b>You</b>"make me a rainy-day jazz playlist"</div>
+  <div class="arrow">→</div>
+  <div class="node hl"><b>Claude Code</b>the agent: reasons, decides which tool to call</div>
+  <div class="arrow">⇄<br><small>MCP over<br>stdin/stdout</small></div>
+  <div class="node hl"><b>server.py</b>your MCP server: exposes tools</div>
+  <div class="arrow">⇄<br><small>HTTPS<br>(spotipy)</small></div>
+  <div class="node"><b>Spotify Web API</b>your real account</div>
+</div>
+
+<div class="box concept"><span class="label">Concept: what is MCP?</span>
+<p><strong>MCP (Model Context Protocol)</strong> is a standard way to give an AI app new abilities. You write a small program, the <em>MCP server</em>, that declares <strong>tools</strong>: functions with a name, a description and typed parameters. An <em>MCP client</em> such as Claude Code starts your program, asks "which tools do you have?", and shows those tools to Claude. When Claude decides to use one, the client sends the call to your server, your Python function runs, and the result goes back to Claude.</p>
+<p>You don't write the "agent loop" here; Claude Code already has one. <strong>Your job is to design good tools.</strong> That's most of what practical agent work is.</p>
+</div>
+
+<h3>Who does what</h3>
+<table>
+<tr><th>Part</th><th>Responsibility</th><th>File</th></tr>
+<tr><td>Claude</td><td>Understands your taste, <strong>chooses the songs</strong>, plans the steps, talks to you</td><td>—</td></tr>
+<tr><td>MCP server</td><td>Turns Claude's tool calls into Spotify API calls and returns <em>small, clean</em> results</td><td><code>server.py</code></td></tr>
+<tr><td>Spotify client</td><td>Authentication (OAuth), tokens, permissions</td><td><code>spotify_client.py</code></td></tr>
+<tr><td>Login script</td><td>One-time browser login that saves your token</td><td><code>login.py</code></td></tr>
+</table>
+
+<div class="box why"><span class="label">Why does Claude choose the songs and not Spotify?</span>
+<p>Spotify removed its <code>recommendations</code>, <code>audio-features</code> and <code>related-artists</code> endpoints for new apps (late 2024). In February 2026 it restricted Development Mode further. So we can't ask Spotify "give me songs like X". That's fine: Claude already knows a lot about music. Our tools only need to <strong>read your taste</strong> (top artists and tracks), <strong>find songs</strong> (search) and <strong>change playlists</strong>.</p>
+<p>This is a good general rule for agents: <strong>the model does the reasoning, the tools do the actions.</strong></p>
+</div>
+
+<div class="box warn"><span class="label">Spotify rules in 2026 (check them before starting)</span>
+<ul>
+<li>Development Mode apps need the <strong>app owner to have Spotify Premium</strong>, and allow only a few test users (5 at the time of writing). For a personal tool that's fine.</li>
+<li>Spotify renamed parts of the playlist API (<code>/tracks</code> → <code>/items</code>; creating playlists is now <code>POST /me/playlists</code>). <strong>Use spotipy 2.26 or newer</strong>, which already uses the new paths.</li>
+<li>The redirect URI must use <code>127.0.0.1</code>, not <code>localhost</code>.</li>
+</ul>
+</div>
+
+<h3>What you'll learn</h3>
+<ul>
+<li>How an MCP server is structured, and how Python type hints and docstrings become the tool "manual" Claude reads.</li>
+<li>OAuth 2.0 Authorization Code flow, refresh tokens, and keeping secrets out of the model's reach.</li>
+<li><strong>Tool design:</strong> granularity, small outputs (context budget), errors Claude can recover from, and marking risky tools.</li>
+<li>Testing tools in isolation with the MCP Inspector, then using them from a real agent.</li>
+</ul>
+</section>
+
+<!-- ===================================================== -->
+<section id="s1" data-title="Spotify app setup">
+<h2><span class="num">1</span> Create the Spotify app</h2>
+<p class="lead">This gives you the credentials that identify <em>your program</em> to Spotify.</p>
+<ol class="steps-flow">
+<li>Go to <strong>developer.spotify.com/dashboard</strong>, log in, and click <strong>Create app</strong>.</li>
+<li>Name: <code>Claude Playlist Agent</code> (anything). Description: anything. Website: leave empty.</li>
+<li>Redirect URI: <code>http://127.0.0.1:8888/callback</code>, then click <strong>Add</strong>.</li>
+<li>Under "Which API/SDKs", tick <strong>Web API</strong>. Accept the terms and <strong>Save</strong>.</li>
+<li>Open the app's <strong>Settings</strong> and copy the <strong>Client ID</strong> and <strong>Client Secret</strong>. You'll paste them into a <code>.env</code> file in step 3.</li>
+</ol>
+
+<div class="box concept"><span class="label">Concept: Client ID vs Client Secret vs your token</span>
+<ul>
+<li><strong>Client ID:</strong> the app's public username.</li>
+<li><strong>Client Secret:</strong> the app's password. Never share it or commit it.</li>
+<li><strong>Access token:</strong> a temporary key (1 hour) that means "this app may act for <em>this user</em> with <em>these permissions</em>". You get it by logging in.</li>
+<li><strong>Refresh token:</strong> a long-lived key used to get new access tokens without logging in again. spotipy handles this for you.</li>
+</ul>
+</div>
+
+<div class="box why"><span class="label">Why exactly <code>http://127.0.0.1:8888/callback</code>?</span>
+<p>After you approve the app in the browser, Spotify redirects your browser to this address with a one-time <code>code</code> in the URL. spotipy briefly runs a tiny web server on port 8888 of your own computer to catch that code. <code>127.0.0.1</code> is "this computer". Spotify only allows plain <code>http</code> for this loopback address. The URI in your code must match the one in the dashboard <strong>exactly</strong> (port and path included), or you'll get <code>INVALID_CLIENT: Invalid redirect URI</code>.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s2" data-title="Create the project (uv)">
+<h2><span class="num">2</span> Create the project with uv</h2>
+<p class="lead">uv creates the project, the virtual environment and the lockfile in one go.</p>
+
+<p>Open a terminal (VS Code: <em>Terminal → New Terminal</em>) in the folder where you keep projects:</p>
+<pre class="code" data-lang="bash">uv init spotify-mcp
+cd spotify-mcp
+uv add "mcp[cli]" "spotipy&gt;=2.26" python-dotenv
+code .</pre>
+
+<dl class="explain">
+<dt>uv init spotify-mcp</dt><dd>Creates the folder with <code>pyproject.toml</code> (project metadata and dependencies), <code>.python-version</code>, a <code>README.md</code> and a sample <code>main.py</code>. You can delete <code>main.py</code>.</dd>
+<dt>uv add ...</dt><dd>Creates <code>.venv/</code>, installs the packages and records the exact versions in <code>uv.lock</code>, so the project installs the same way every time.</dd>
+<dt>mcp[cli]</dt><dd>The official MCP Python SDK. <code>[cli]</code> adds the <code>mcp</code> command-line tool (for example <code>mcp dev</code>).</dd>
+<dt>spotipy&gt;=2.26</dt><dd>Python client for the Spotify Web API. Version 2.26+ uses Spotify's 2026 playlist endpoints.</dd>
+<dt>python-dotenv</dt><dd>Loads variables from a <code>.env</code> file, which keeps secrets out of the code.</dd>
+<dt>code .</dt><dd>Opens the folder in VS Code. Then pick the interpreter: <em>Ctrl/Cmd+Shift+P → Python: Select Interpreter → .venv</em>.</dd>
+</dl>
+
+<div class="box warn"><span class="label">Heads-up: MCP SDK 2.x</span>
+<p>The MCP Python SDK is now on version 2. Many older tutorials use <code>from mcp.server.fastmcp import FastMCP</code>; in 2.x that class is called <strong><code>MCPServer</code></strong> and is imported with <code>from mcp.server import MCPServer</code>. This guide uses the 2.x API. If you see the old import online, that's the reason.</p>
+</div>
+
+<p>When you finish the guide, the folder will look like this:</p>
+<div class="tree">spotify-mcp/
+├── .env                    ← your secrets (never commit)
+├── .gitignore
+├── .spotify_token_cache    ← created by login.py (never commit)
+├── pyproject.toml
+├── uv.lock
+├── hello_server.py         ← step 4: a first test server
+├── spotify_client.py       ← step 5: auth and the Spotify client
+├── login.py                ← step 6: one-time login
+└── server.py               ← steps 7–11: the real MCP server</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s3" data-title="Secrets: .env and .gitignore">
+<h2><span class="num">3</span> Keep secrets out of the code</h2>
+<p class="lead">Create two files in the project root.</p>
+
+<pre class="code" data-lang="bash" data-file=".env">SPOTIPY_CLIENT_ID=paste_your_client_id_here
+SPOTIPY_CLIENT_SECRET=paste_your_client_secret_here
+SPOTIPY_REDIRECT_URI=http://127.0.0.1:8888/callback</pre>
+
+<pre class="code" data-lang="bash" data-file=".gitignore">.venv/
+__pycache__/
+.env
+.spotify_token_cache
+.cache</pre>
+
+<div class="box why"><span class="label">Why these exact variable names?</span>
+<p>spotipy automatically reads <code>SPOTIPY_CLIENT_ID</code>, <code>SPOTIPY_CLIENT_SECRET</code> and <code>SPOTIPY_REDIRECT_URI</code> from the environment. With these names you don't have to pass them in code.</p>
+</div>
+<div class="box why"><span class="label">Why a .gitignore?</span>
+<p>Anyone with your client secret can pretend to be your app, and anyone with your token cache can control your Spotify account (within the granted permissions). Git must never see those files. Add the <code>.gitignore</code> <em>before</em> your first commit.</p>
+</div>
+<div class="box concept"><span class="label">Agent lesson: the model never sees the secrets</span>
+<p>The secrets live in your server process. Claude only ever sees tool names, arguments and results. This is the right design for any agent tool: <strong>credentials belong to the tool, not to the prompt.</strong></p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s4" data-title="Hello-world MCP server">
+<h2><span class="num">4</span> A hello-world MCP server</h2>
+<p class="lead">Before touching Spotify, check that the MCP part works. Learn one moving part at a time.</p>
+
+<pre class="code" data-lang="python" data-file="hello_server.py">from mcp.server import MCPServer
+
+mcp = MCPServer(name="hello")
+
+
+@mcp.tool()
+def say_hello(name: str) -&gt; str:
+    """Greet someone by name. Use this to test that the server works."""
+    return f"Hello, {name}! The MCP server works."
+
+
+if __name__ == "__main__":
+    mcp.run()</pre>
+
+<dl class="explain">
+<dt>MCPServer(name="hello")</dt><dd>Creates the server object. The name is how clients identify it.</dd>
+<dt>@mcp.tool()</dt><dd>A decorator that registers the function as a <strong>tool</strong>. The function name becomes the tool name.</dd>
+<dt>name: str</dt><dd>The <strong>type hint</strong> becomes a JSON Schema: <code>{"name": {"type": "string"}}</code>. Claude reads this to know which arguments to send, and the SDK rejects calls with the wrong types.</dd>
+<dt>"""docstring"""</dt><dd>Becomes the <strong>tool description</strong>. It's the only manual Claude gets for this tool, so write it for Claude.</dd>
+<dt>mcp.run()</dt><dd>Starts the server on the <strong>stdio</strong> transport: it reads JSON-RPC requests from stdin and writes responses to stdout.</dd>
+</dl>
+
+<div class="box concept"><span class="label">Concept: what Claude actually receives</span>
+<p>The decorator turns your function into this tool definition, which the client gives to the model:</p>
+<pre class="code" data-lang="json">{
+  "name": "say_hello",
+  "description": "Greet someone by name. Use this to test that the server works.",
+  "inputSchema": {
+    "type": "object",
+    "properties": { "name": { "type": "string" } },
+    "required": ["name"]
+  }
+}</pre>
+<p>This is the same tool format you use with the Anthropic API's <code>tools=[...]</code> parameter. MCP generates it from your Python code.</p>
+</div>
+
+<h3>Test it in the MCP Inspector</h3>
+<pre class="code" data-lang="bash">npx @modelcontextprotocol/inspector uv run hello_server.py</pre>
+<ol class="steps-flow">
+<li>The Inspector opens in your browser. Click <strong>Connect</strong>.</li>
+<li>Go to the <strong>Tools</strong> tab → <strong>List Tools</strong>. You should see <code>say_hello</code>.</li>
+<li>Click it, type a name, and click <strong>Run Tool</strong>.</li>
+</ol>
+
+<div class="box warn"><span class="label">The #1 stdio mistake: print()</span>
+<p>With the stdio transport, <strong>stdout is the communication channel</strong>. A stray <code>print("debug")</code> writes garbage into the protocol and the connection breaks with confusing errors. Use <code>logging</code> (which writes to stderr) instead. We'll set that up in step 7.</p>
+</div>
+
+<div class="box check"><span class="label">Checkpoint</span>
+<p>You ran <code>say_hello</code> from the Inspector and got the greeting back. The MCP part works.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s5" data-title="spotify_client.py (auth)">
+<h2><span class="num">5</span> <code>spotify_client.py</code>: authentication in one place</h2>
+<p class="lead">Both the login script and the server need the same auth settings, so they go in one shared module.</p>
+
+<h3>5.1 Paths and the .env file</h3>
+<pre class="code" data-lang="python" data-file="spotify_client.py (part 1)">"""Everything about talking to Spotify lives here.
+
+server.py (the MCP part) and login.py (the one-time login) both import
+get_spotify(), so the auth settings are written in exactly ONE place.
+"""
+from pathlib import Path
+
+import spotipy
+from dotenv import load_dotenv
+from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyOAuth
+
+# Folder this file lives in. We build every path from it, because Claude Code
+# may start the server from a different working directory.
+PROJECT_DIR = Path(__file__).resolve().parent
+
+# Reads SPOTIPY_CLIENT_ID, SPOTIPY_CLIENT_SECRET and SPOTIPY_REDIRECT_URI from .env
+load_dotenv(PROJECT_DIR / ".env")
+
+TOKEN_CACHE = PROJECT_DIR / ".spotify_token_cache"</pre>
+
+<div class="box why"><span class="label">Why <code>Path(__file__).resolve().parent</code> and not just <code>".env"</code>?</span>
+<p>A relative path like <code>".env"</code> is resolved from the <em>current working directory</em>, which is wherever the process was started. When you run <code>uv run login.py</code> from the project folder, that works. But Claude Code may start your server from somewhere else, and then <code>".env"</code> and the token cache "disappear". Building paths from the file's own location makes them always correct. This is one of the most common reasons a server "works in the terminal but not in Claude".</p>
+</div>
+
+<h3>5.2 Scopes: the permissions you ask for</h3>
+<pre class="code" data-lang="python" data-file="spotify_client.py (part 2)"># Permissions we ask the user for. Ask only for what the tools need.
+SCOPES = [
+    "user-top-read",                # top artists / top tracks
+    "user-read-recently-played",    # recently played
+    "playlist-read-private",        # see your private playlists
+    "playlist-read-collaborative",  # see collaborative playlists
+    "playlist-modify-private",      # create/edit private playlists
+    "playlist-modify-public",       # create/edit public playlists
+]</pre>
+
+<div class="box concept"><span class="label">Concept: least privilege</span>
+<p>A scope is a permission the user approves on the login screen. We ask only for what our tools use: we can read your top items and playlists and edit playlists, but we can't, for example, control your player or read your email. If you add a tool that needs a new scope later, add it here, <strong>delete <code>.spotify_token_cache</code></strong> and run <code>login.py</code> again, because the old token doesn't include the new permission.</p>
+</div>
+
+<h3>5.3 The auth manager and <code>get_spotify()</code></h3>
+<pre class="code" data-lang="python" data-file="spotify_client.py (part 3)">def make_auth_manager(open_browser: bool) -&gt; SpotifyOAuth:
+    return SpotifyOAuth(
+        scope=" ".join(SCOPES),
+        cache_handler=CacheFileHandler(cache_path=str(TOKEN_CACHE)),
+        open_browser=open_browser,
+    )
+
+
+def get_spotify() -&gt; spotipy.Spotify:
+    """Return a ready-to-use client. Never opens a browser.
+
+    Used by the MCP server: the server cannot do an interactive login,
+    because its stdin/stdout belong to the MCP protocol.
+    """
+    auth = make_auth_manager(open_browser=False)
+    if auth.cache_handler.get_cached_token() is None:
+        raise RuntimeError(
+            "Not logged in to Spotify. Run `uv run login.py` in the project "
+            "folder once, then try again."
+        )
+    # spotipy refreshes the access token automatically when it expires.
+    return spotipy.Spotify(auth_manager=auth, requests_timeout=15, retries=3)</pre>
+
+<dl class="explain">
+<dt>SpotifyOAuth(...)</dt><dd>spotipy's implementation of the OAuth <em>Authorization Code</em> flow. It reads the client ID, secret and redirect URI from the environment (loaded from <code>.env</code>).</dd>
+<dt>scope=" ".join(SCOPES)</dt><dd>Spotify expects the scopes as one space-separated string.</dd>
+<dt>CacheFileHandler(...)</dt><dd>Saves the access and refresh tokens to a file, so you log in once and not on every run.</dd>
+<dt>open_browser</dt><dd><code>True</code> in <code>login.py</code> (interactive), <code>False</code> in the server (never interactive).</dd>
+<dt>get_cached_token() is None</dt><dd>If you never logged in, fail fast with a clear instruction instead of hanging while waiting for a browser login.</dd>
+<dt>requests_timeout, retries</dt><dd>Don't hang forever on a slow network, and retry temporary failures.</dd>
+</dl>
+
+<div class="box why"><span class="label">Why can't the server log in by itself?</span>
+<p>If there is no token, spotipy's fallback is to ask you to paste a URL into the terminal, which means reading from <strong>stdin</strong>. In an MCP stdio server, stdin belongs to the protocol, so that would break the connection or hang it. So we split the jobs: <code>login.py</code> handles the interactive part once, and the server only uses the saved token.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s6" data-title="login.py (one-time login)">
+<h2><span class="num">6</span> <code>login.py</code>: log in once</h2>
+
+<pre class="code" data-lang="python" data-file="login.py">"""Run once:  uv run login.py
+
+Opens the browser, you approve the app, and the token is saved to
+.spotify_token_cache. After that the MCP server works on its own.
+"""
+import spotipy
+
+from spotify_client import TOKEN_CACHE, make_auth_manager
+
+auth = make_auth_manager(open_browser=True)
+sp = spotipy.Spotify(auth_manager=auth)
+
+me = sp.current_user()  # first real API call -&gt; triggers the login flow
+print(f"Logged in as: {me['display_name']} ({me['id']})")
+print(f"Token saved to: {TOKEN_CACHE}")</pre>
+
+<p>Run it:</p>
+<pre class="code" data-lang="bash">uv run login.py</pre>
+
+<h3>What happens (the OAuth Authorization Code flow)</h3>
+<ol class="steps-flow">
+<li><code>sp.current_user()</code> needs a token. There's none in the cache, so spotipy builds a Spotify login URL with your client ID, scopes and redirect URI.</li>
+<li>Your browser opens on Spotify's consent screen, which lists the scopes. You click <strong>Agree</strong>.</li>
+<li>Spotify redirects the browser to <code>http://127.0.0.1:8888/callback?code=...</code>. spotipy's mini server on port 8888 catches the <code>code</code>.</li>
+<li>spotipy trades the code plus your <strong>client secret</strong> for an <strong>access token</strong> (valid 1 hour) and a <strong>refresh token</strong>, and saves both to <code>.spotify_token_cache</code>.</li>
+<li>From now on, when the access token expires, spotipy uses the refresh token to get a new one without asking you.</li>
+</ol>
+
+<div class="box check"><span class="label">Checkpoint</span>
+<p>The terminal prints <code>Logged in as: ...</code> and a <code>.spotify_token_cache</code> file appears in the project. If you get a 403 here, check that your Spotify account has Premium and that the account is in the app's user list in the dashboard.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s7" data-title="server.py: setup">
+<h2><span class="num">7</span> <code>server.py</code> part 1: setup and instructions</h2>
+<p class="lead">From here on we build the real server, piece by piece. Add each block to <code>server.py</code> in order. The complete file is in step 12.</p>
+
+<pre class="code" data-lang="python" data-file="server.py (part 1)">"""Spotify MCP server: tools Claude can call to read your taste and edit playlists."""
+import logging
+from typing import Literal
+
+import spotipy
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+from spotify_client import get_spotify
+
+# stdout is reserved for the MCP protocol -&gt; logs must go to stderr (the default).
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("spotify-mcp")
+
+mcp = MCPServer(
+    name="spotify",
+    instructions=(
+        "Tools to read the user's Spotify listening habits and build playlists. "
+        "Spotify has no recommendation endpoint: YOU choose the songs, then use "
+        "search_tracks to find their URIs. Before deleting or replacing songs, "
+        "show the user what will change and ask for confirmation."
+    ),
+)
+
+TimeRange = Literal["short_term", "medium_term", "long_term"]
+
+READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True)</pre>
+
+<dl class="explain">
+<dt>logging.basicConfig</dt><dd>Python's logging writes to <strong>stderr</strong> by default, so it's safe with stdio. Claude Code keeps stderr in its MCP logs, which is useful for debugging.</dd>
+<dt>instructions=</dt><dd><strong>Server-level instructions</strong>: the client gives this text to the model together with the tools. Use it for rules that apply to <em>all</em> tools, such as "you choose the songs" and "confirm before deleting".</dd>
+<dt>Literal[...]</dt><dd>Becomes an <code>enum</code> in the JSON Schema, so Claude can only send one of the three valid values. A type is a stronger guarantee than a sentence in the description.</dd>
+<dt>ToolAnnotations</dt><dd>Hints for the client about each tool's behaviour: <code>read_only_hint</code> (doesn't change anything), <code>destructive_hint</code> (can delete or overwrite), <code>open_world_hint</code> (talks to an external system). Clients can use them, for example, to ask for permission more carefully.</dd>
+</dl>
+
+<div class="box concept"><span class="label">Agent lesson: three places to guide the model</span>
+<ol>
+<li><strong>Types</strong> (schema): hard rules the SDK enforces.</li>
+<li><strong>Tool descriptions</strong>: how and when to use <em>this</em> tool.</li>
+<li><strong>Server instructions</strong>: the overall workflow and policies.</li>
+</ol>
+<p>Put each piece of guidance in the most specific place that fits.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s8" data-title="server.py: helpers">
+<h2><span class="num">8</span> <code>server.py</code> part 2: helpers</h2>
+<p class="lead">These functions are <em>not</em> tools (no decorator). They keep the tools short and consistent.</p>
+
+<pre class="code" data-lang="python" data-file="server.py (part 2)"># ---------- helpers (not tools) ----------
+
+def sp() -&gt; spotipy.Spotify:
+    """Get the Spotify client, turning 'not logged in' into a message Claude can read."""
+    try:
+        return get_spotify()
+    except RuntimeError as e:
+        raise ToolError(str(e)) from e
+
+
+def call(fn, *args, **kwargs):
+    """Run a spotipy call; turn Spotify errors into short messages for Claude."""
+    try:
+        return fn(*args, **kwargs)
+    except spotipy.SpotifyException as e:
+        log.warning("Spotify error %s: %s", e.http_status, e.msg)
+        hints = {
+            401: "Login expired or revoked. Ask the user to run `uv run login.py` again.",
+            403: "Forbidden. You can only edit playlists the user owns; the app may also lack a scope (re-run login.py).",
+            404: "Not found. Check the ID; get IDs from list_my_playlists or search_tracks.",
+            429: "Rate limited by Spotify. Wait a bit and make fewer calls.",
+        }
+        raise ToolError(f"Spotify error {e.http_status}: {hints.get(e.http_status, e.msg)}") from e
+
+
+def slim_track(t: dict) -&gt; dict:
+    """Keep only what Claude needs. A raw Spotify track is ~100 lines of JSON."""
+    return {
+        "name": t["name"],
+        "artists": ", ".join(a["name"] for a in t["artists"]),
+        "album": t.get("album", {}).get("name"),
+        "year": (t.get("album", {}).get("release_date") or "")[:4],
+        "uri": t["uri"],
+    }
+
+
+def chunks(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i : i + size]</pre>
+
+<h3>Why <code>ToolError</code>? (errors Claude can recover from)</h3>
+<p>In MCP SDK 2.x there are two kinds of failure:</p>
+<table>
+<tr><th>You raise…</th><th>What Claude sees</th></tr>
+<tr><td><code>ToolError("message")</code></td><td><code>Error executing tool X: message</code>. Your message reaches the model.</td></tr>
+<tr><td>Any other exception (a crash)</td><td>Only <code>Error executing tool X</code>. The details stay in the server logs, so internal information doesn't leak.</td></tr>
+</table>
+<p>So for expected problems we raise <code>ToolError</code> with a message that tells Claude <strong>what to do next</strong>. "404" alone is useless; "Not found. Get IDs from list_my_playlists" lets the agent fix its own mistake and try again. This is one of the most valuable tool-design habits.</p>
+
+<div class="box why"><span class="label">Why <code>slim_track</code>? (the context budget)</span>
+<p>One raw Spotify track object has around 100 lines of JSON: available markets, image URLs, external IDs and more. Thirty tracks would fill Claude's context with noise, cost tokens, and make the model slower and less accurate. We return 5 fields per track. <strong>Every tool result is part of the prompt.</strong> Design it like one.</p>
+</div>
+
+<div class="box why"><span class="label">Why <code>chunks</code>?</span>
+<p>Spotify accepts at most 100 tracks per add or remove request. Claude shouldn't have to know that. The tool splits the list for it. <strong>Hide API limits inside the tool</strong> instead of explaining them to the model.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s9" data-title="server.py: read tools">
+<h2><span class="num">9</span> <code>server.py</code> part 3: read tools (learning your taste)</h2>
+
+<h3>9.1 Top artists, top tracks and recently played</h3>
+<pre class="code" data-lang="python" data-file="server.py (part 3a)"># ---------- READ tools: learn the user's taste ----------
+
+@mcp.tool(annotations=READ_ONLY)
+def get_my_top_artists(time_range: TimeRange = "medium_term", limit: int = 20) -&gt; list[dict]:
+    """Get the user's most listened artists, with their genres.
+
+    time_range: short_term (~4 weeks), medium_term (~6 months), long_term (~1 year).
+    limit: 1-50.
+    """
+    data = call(sp().current_user_top_artists, limit=max(1, min(limit, 50)), time_range=time_range)
+    return [{"name": a["name"], "genres": a.get("genres", []), "uri": a["uri"]} for a in data["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_my_top_tracks(time_range: TimeRange = "medium_term", limit: int = 20) -&gt; list[dict]:
+    """Get the user's most listened tracks.
+
+    time_range: short_term (~4 weeks), medium_term (~6 months), long_term (~1 year).
+    limit: 1-50.
+    """
+    data = call(sp().current_user_top_tracks, limit=max(1, min(limit, 50)), time_range=time_range)
+    return [slim_track(t) for t in data["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_recently_played(limit: int = 20) -&gt; list[dict]:
+    """Get the tracks the user played most recently (newest first). limit: 1-50."""
+    data = call(sp().current_user_recently_played, limit=max(1, min(limit, 50)))
+    return [slim_track(item["track"]) for item in data["items"]]</pre>
+
+<dl class="explain">
+<dt>= "medium_term"</dt><dd>Defaults make tools easy to call: Claude can call <code>get_my_top_artists()</code> with no arguments. Parameters with defaults are optional in the schema.</dd>
+<dt>max(1, min(limit, 50))</dt><dd>"Clamping". If Claude asks for 200, we quietly use 50 instead of letting Spotify return an error. Forgiving tools mean fewer failed agent turns.</dd>
+<dt>-&gt; list[dict]</dt><dd>The return type lets the SDK send the result both as text and as <em>structured content</em> (JSON).</dd>
+<dt>the docstring</dt><dd>It explains what <code>short_term</code> etc. mean in human terms. The schema says which values are allowed; the description says when to use each.</dd>
+</dl>
+
+<h3>9.2 Search: the most important tool</h3>
+<pre class="code" data-lang="python" data-file="server.py (part 3b)">@mcp.tool(annotations=READ_ONLY)
+def search_tracks(query: str, limit: int = 5) -&gt; list[dict]:
+    """Search Spotify for tracks and return their URIs.
+
+    Use field filters for precise results, e.g.:
+      'track:Creep artist:Radiohead'   (a specific song)
+      'artist:"Bon Iver"'              (songs by an artist)
+      'genre:shoegaze year:1990-1995'  (explore a style/era)
+    Search one song at a time when you already know what you want.
+    limit: 1-10.
+    """
+    data = call(sp().search, q=query, type="track", limit=max(1, min(limit, 10)))
+    return [slim_track(t) for t in data["tracks"]["items"]]</pre>
+
+<div class="box why"><span class="label">Why put examples in the description?</span>
+<p>Spotify search supports field filters (<code>track:</code>, <code>artist:</code>, <code>album:</code>, <code>year:</code>, <code>genre:</code>), but Claude doesn't know that you want it to use them. Without examples it searches "Creep Radiohead" and sometimes gets covers or karaoke versions. <strong>Examples in a tool description are the most effective way to teach the model how to call it.</strong> This is where Claude turns "songs I think fit" into real Spotify URIs.</p>
+</div>
+<div class="box why"><span class="label">Why a small limit (5, max 10)?</span>
+<p>When Claude searches for a specific song, the right answer is almost always in the top few results. Small results keep the context clean. If Spotify ever rejects the limit, lower the maximum in the code.</p>
+</div>
+
+<h3>9.3 Playlists: list and read</h3>
+<pre class="code" data-lang="python" data-file="server.py (part 3c)">@mcp.tool(annotations=READ_ONLY)
+def list_my_playlists(limit: int = 50) -&gt; list[dict]:
+    """List the user's playlists (owned and followed), with id and track count. limit: 1-50."""
+    client = sp()
+    me = call(client.current_user)["id"]
+    data = call(client.current_user_playlists, limit=max(1, min(limit, 50)))
+    result = []
+    for p in data["items"]:
+        # Spotify renamed 'tracks' to 'items' in 2026; accept both.
+        count = (p.get("items") or p.get("tracks") or {}).get("total")
+        result.append({
+            "name": p["name"],
+            "id": p["id"],
+            "tracks": count,
+            "owned_by_me": p["owner"]["id"] == me,
+        })
+    return result
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_playlist_tracks(playlist_id: str) -&gt; dict:
+    """Get the name, description and all tracks (in order) of a playlist."""
+    client = sp()
+    info = call(client.playlist, playlist_id, fields="name,description")
+    tracks, offset = [], 0
+    while True:  # Spotify returns at most 50-100 items per page -&gt; keep paging
+        page = call(client.playlist_items, playlist_id, limit=50, offset=offset)
+        for entry in page["items"]:
+            # Spotify renamed 'track' to 'item' in 2026; accept both.
+            t = entry.get("item") or entry.get("track")
+            if t and t.get("type") == "track":
+                tracks.append(slim_track(t))
+        if not page.get("next"):
+            break
+        offset += 50
+    return {"name": info["name"], "description": info.get("description"), "tracks": tracks}</pre>
+
+<dl class="explain">
+<dt>owned_by_me</dt><dd>You can only edit playlists you own. Telling Claude up front prevents a predictable 403 later. <strong>Give the agent the facts it needs to plan.</strong></dd>
+<dt>p.get("items") or p.get("tracks")</dt><dd>Defensive code for Spotify's 2026 field rename: works with both the old and the new response shape.</dd>
+<dt>while True … next</dt><dd><strong>Pagination.</strong> Spotify returns long lists in pages. The tool collects every page so Claude gets the whole playlist in one call.</dd>
+<dt>t.get("type") == "track"</dt><dd>Playlists can contain podcast episodes or deleted tracks (<code>None</code>). Skip them so <code>slim_track</code> doesn't crash.</dd>
+<dt>fields="name,description"</dt><dd>Ask Spotify only for the fields we need. Smaller and faster.</dd>
+</dl>
+</section>
+
+<!-- ===================================================== -->
+<section id="s10" data-title="server.py: write tools">
+<h2><span class="num">10</span> <code>server.py</code> part 4: write tools (changing Spotify)</h2>
+<p class="lead">These tools have side effects in your real account, so they get extra care.</p>
+
+<pre class="code" data-lang="python" data-file="server.py (part 4)"># ---------- WRITE tools: change Spotify ----------
+
+@mcp.tool(annotations=WRITES)
+def create_playlist(name: str, description: str = "", public: bool = False) -&gt; dict:
+    """Create a new, empty playlist for the user. Returns its id and link.
+    Then add songs with add_tracks_to_playlist."""
+    p = call(sp().current_user_playlist_create, name=name, public=public, description=description)
+    return {"id": p["id"], "name": p["name"], "url": p["external_urls"]["spotify"]}
+
+
+@mcp.tool(annotations=WRITES)
+def add_tracks_to_playlist(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Add tracks (spotify:track:... URIs from search_tracks) to the end of a playlist the user owns."""
+    if not track_uris:
+        raise ToolError("track_uris is empty: search for tracks first.")
+    client = sp()
+    for batch in chunks(track_uris, 100):  # Spotify accepts max 100 per request
+        call(client.playlist_add_items, playlist_id, batch)
+    return f"Added {len(track_uris)} tracks."
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def remove_tracks_from_playlist(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Remove every occurrence of the given tracks from a playlist the user owns.
+    Confirm with the user before calling this."""
+    client = sp()
+    for batch in chunks(track_uris, 100):
+        call(client.playlist_remove_all_occurrences_of_items, playlist_id, batch)
+    return f"Removed {len(track_uris)} tracks."
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def replace_playlist_tracks(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Replace ALL tracks of a playlist with this list, in this order (use it to reorder or rebuild).
+    Confirm with the user before calling this."""
+    client = sp()
+    first, rest = track_uris[:100], track_uris[100:]
+    call(client.playlist_replace_items, playlist_id, first)  # replace = max 100...
+    for batch in chunks(rest, 100):                          # ...then append the rest
+        call(client.playlist_add_items, playlist_id, batch)
+    return f"Playlist now has {len(track_uris)} tracks."</pre>
+
+<dl class="explain">
+<dt>current_user_playlist_create</dt><dd>Uses <code>POST /me/playlists</code>, the endpoint that still works in 2026. The older <code>user_playlist_create</code> uses a path Spotify removed for Development Mode apps.</dd>
+<dt>public: bool = False</dt><dd>A safe default: new playlists are private unless you ask otherwise.</dd>
+<dt>"Then add songs with…"</dt><dd>The description points to the next step, which helps Claude chain the tools correctly.</dd>
+<dt>list[str]</dt><dd>One call adds many tracks. Far better than one call per song (fewer round trips, fewer tokens, no rate limits).</dd>
+<dt>if not track_uris</dt><dd>Validate input and say how to fix it.</dd>
+<dt>DESTRUCTIVE + "Confirm…"</dt><dd>The annotation tells the <em>client</em> the tool is risky; the sentence tells the <em>model</em> to ask you first. Two layers of protection.</dd>
+<dt>replace = first 100, then add</dt><dd>Spotify's replace endpoint takes at most 100 URIs, so larger playlists are rebuilt in two stages.</dd>
+</dl>
+
+<div class="box concept"><span class="label">Agent lesson: tool granularity</span>
+<p>Why not one big <code>make_playlist_from_vibe(vibe)</code> tool? Because the creative part (choosing songs) is what Claude is good at, and small tools let it <strong>combine actions</strong>: "remove the slow songs from my Running playlist", "make a copy of X with only 2010s songs", "reorder by energy". Small, composable tools plus a smart model beat one rigid tool. The trade-off: more tools means more choices for the model, so keep the set small and the names clear.</p>
+</div>
+<div class="box concept"><span class="label">Why "replace" instead of a "reorder" tool?</span>
+<p>Spotify's reorder endpoint moves one range of tracks at a time using positions, which is easy for a model to get wrong. With <code>replace_playlist_tracks</code>, Claude just sends the list in the order it wants. <strong>Design the interface for the model, not as a copy of the API.</strong></p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s11" data-title="server.py: prompt + run">
+<h2><span class="num">11</span> <code>server.py</code> part 5: a reusable prompt, and starting the server</h2>
+
+<pre class="code" data-lang="python" data-file="server.py (part 5)"># ---------- PROMPT: a reusable workflow, shows up as a slash command ----------
+
+@mcp.prompt()
+def build_playlist(vibe: str, size: int = 25) -&gt; str:
+    """Build a new playlist from a description of a mood or taste."""
+    return (
+        f"Build me a Spotify playlist of about {size} songs for this vibe: {vibe}\n\n"
+        "Steps:\n"
+        "1. Look at my top artists and top tracks (medium_term and short_term) to learn my taste.\n"
+        "2. Pick songs that fit the vibe: mix artists I know with new ones I probably don't.\n"
+        "3. Find each song with search_tracks (use 'track:... artist:...'). Skip songs you can't find.\n"
+        "4. Show me the list and a playlist name, and wait for my OK.\n"
+        "5. Then create the playlist and add the tracks, and give me the link."
+    )
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio transport: Claude Code starts this process and talks over stdin/stdout</pre>
+
+<div class="box concept"><span class="label">Concept: tools vs prompts</span>
+<ul>
+<li><strong>Tools</strong> are chosen by the <em>model</em>, when it thinks they help.</li>
+<li><strong>Prompts</strong> are chosen by the <em>user</em>: reusable templates. In Claude Code an MCP prompt becomes a slash command: <code>/mcp__spotify__build_playlist</code>.</li>
+</ul>
+<p>This prompt encodes a good workflow: learn the taste, choose, look up, <strong>show a draft and wait for approval</strong>, then write. That's a "human in the loop" step before side effects.</p>
+</div>
+
+<div class="box why"><span class="label">Why <code>if __name__ == "__main__":</code>?</span>
+<p>The server starts only when the file is run directly (<code>uv run server.py</code>), not when it's imported, for example by a test script or by <code>mcp dev</code>.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s12" data-title="Complete files">
+<h2><span class="num">12</span> The complete files</h2>
+<p class="lead">Compare these with what you typed. They are exactly the blocks above, in order.</p>
+
+<details><summary><code>spotify_client.py</code></summary>
+<pre class="code" data-lang="python" data-file="spotify_client.py">"""Everything about talking to Spotify lives here.
+
+server.py (the MCP part) and login.py (the one-time login) both import
+get_spotify(), so the auth settings are written in exactly ONE place.
+"""
+from pathlib import Path
+
+import spotipy
+from dotenv import load_dotenv
+from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyOAuth
+
+# Folder this file lives in. We build every path from it, because Claude Code
+# may start the server from a different working directory.
+PROJECT_DIR = Path(__file__).resolve().parent
+
+# Reads SPOTIPY_CLIENT_ID, SPOTIPY_CLIENT_SECRET and SPOTIPY_REDIRECT_URI from .env
+load_dotenv(PROJECT_DIR / ".env")
+
+TOKEN_CACHE = PROJECT_DIR / ".spotify_token_cache"
+
+# Permissions we ask the user for. Ask only for what the tools need.
+SCOPES = [
+    "user-top-read",                # top artists / top tracks
+    "user-read-recently-played",    # recently played
+    "playlist-read-private",        # see your private playlists
+    "playlist-read-collaborative",  # see collaborative playlists
+    "playlist-modify-private",      # create/edit private playlists
+    "playlist-modify-public",       # create/edit public playlists
+]
+
+
+def make_auth_manager(open_browser: bool) -&gt; SpotifyOAuth:
+    return SpotifyOAuth(
+        scope=" ".join(SCOPES),
+        cache_handler=CacheFileHandler(cache_path=str(TOKEN_CACHE)),
+        open_browser=open_browser,
+    )
+
+
+def get_spotify() -&gt; spotipy.Spotify:
+    """Return a ready-to-use client. Never opens a browser.
+
+    Used by the MCP server: the server cannot do an interactive login,
+    because its stdin/stdout belong to the MCP protocol.
+    """
+    auth = make_auth_manager(open_browser=False)
+    if auth.cache_handler.get_cached_token() is None:
+        raise RuntimeError(
+            "Not logged in to Spotify. Run `uv run login.py` in the project "
+            "folder once, then try again."
+        )
+    # spotipy refreshes the access token automatically when it expires.
+    return spotipy.Spotify(auth_manager=auth, requests_timeout=15, retries=3)</pre>
+</details>
+<details><summary><code>login.py</code></summary>
+<pre class="code" data-lang="python" data-file="login.py">"""Run once:  uv run login.py
+
+Opens the browser, you approve the app, and the token is saved to
+.spotify_token_cache. After that the MCP server works on its own.
+"""
+import spotipy
+
+from spotify_client import TOKEN_CACHE, make_auth_manager
+
+auth = make_auth_manager(open_browser=True)
+sp = spotipy.Spotify(auth_manager=auth)
+
+me = sp.current_user()  # first real API call -&gt; triggers the login flow
+print(f"Logged in as: {me['display_name']} ({me['id']})")
+print(f"Token saved to: {TOKEN_CACHE}")</pre>
+</details>
+<details open><summary><code>server.py</code></summary>
+<pre class="code" data-lang="python" data-file="server.py">"""Spotify MCP server: tools Claude can call to read your taste and edit playlists."""
+import logging
+from typing import Literal
+
+import spotipy
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+from spotify_client import get_spotify
+
+# stdout is reserved for the MCP protocol -&gt; logs must go to stderr (the default).
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("spotify-mcp")
+
+mcp = MCPServer(
+    name="spotify",
+    instructions=(
+        "Tools to read the user's Spotify listening habits and build playlists. "
+        "Spotify has no recommendation endpoint: YOU choose the songs, then use "
+        "search_tracks to find their URIs. Before deleting or replacing songs, "
+        "show the user what will change and ask for confirmation."
+    ),
+)
+
+TimeRange = Literal["short_term", "medium_term", "long_term"]
+
+READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True)
+
+
+# ---------- helpers (not tools) ----------
+
+def sp() -&gt; spotipy.Spotify:
+    """Get the Spotify client, turning 'not logged in' into a message Claude can read."""
+    try:
+        return get_spotify()
+    except RuntimeError as e:
+        raise ToolError(str(e)) from e
+
+
+def call(fn, *args, **kwargs):
+    """Run a spotipy call; turn Spotify errors into short messages for Claude."""
+    try:
+        return fn(*args, **kwargs)
+    except spotipy.SpotifyException as e:
+        log.warning("Spotify error %s: %s", e.http_status, e.msg)
+        hints = {
+            401: "Login expired or revoked. Ask the user to run `uv run login.py` again.",
+            403: "Forbidden. You can only edit playlists the user owns; the app may also lack a scope (re-run login.py).",
+            404: "Not found. Check the ID; get IDs from list_my_playlists or search_tracks.",
+            429: "Rate limited by Spotify. Wait a bit and make fewer calls.",
+        }
+        raise ToolError(f"Spotify error {e.http_status}: {hints.get(e.http_status, e.msg)}") from e
+
+
+def slim_track(t: dict) -&gt; dict:
+    """Keep only what Claude needs. A raw Spotify track is ~100 lines of JSON."""
+    return {
+        "name": t["name"],
+        "artists": ", ".join(a["name"] for a in t["artists"]),
+        "album": t.get("album", {}).get("name"),
+        "year": (t.get("album", {}).get("release_date") or "")[:4],
+        "uri": t["uri"],
+    }
+
+
+def chunks(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i : i + size]
+
+
+# ---------- READ tools: learn the user's taste ----------
+
+@mcp.tool(annotations=READ_ONLY)
+def get_my_top_artists(time_range: TimeRange = "medium_term", limit: int = 20) -&gt; list[dict]:
+    """Get the user's most listened artists, with their genres.
+
+    time_range: short_term (~4 weeks), medium_term (~6 months), long_term (~1 year).
+    limit: 1-50.
+    """
+    data = call(sp().current_user_top_artists, limit=max(1, min(limit, 50)), time_range=time_range)
+    return [{"name": a["name"], "genres": a.get("genres", []), "uri": a["uri"]} for a in data["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_my_top_tracks(time_range: TimeRange = "medium_term", limit: int = 20) -&gt; list[dict]:
+    """Get the user's most listened tracks.
+
+    time_range: short_term (~4 weeks), medium_term (~6 months), long_term (~1 year).
+    limit: 1-50.
+    """
+    data = call(sp().current_user_top_tracks, limit=max(1, min(limit, 50)), time_range=time_range)
+    return [slim_track(t) for t in data["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_recently_played(limit: int = 20) -&gt; list[dict]:
+    """Get the tracks the user played most recently (newest first). limit: 1-50."""
+    data = call(sp().current_user_recently_played, limit=max(1, min(limit, 50)))
+    return [slim_track(item["track"]) for item in data["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def search_tracks(query: str, limit: int = 5) -&gt; list[dict]:
+    """Search Spotify for tracks and return their URIs.
+
+    Use field filters for precise results, e.g.:
+      'track:Creep artist:Radiohead'   (a specific song)
+      'artist:"Bon Iver"'              (songs by an artist)
+      'genre:shoegaze year:1990-1995'  (explore a style/era)
+    Search one song at a time when you already know what you want.
+    limit: 1-10.
+    """
+    data = call(sp().search, q=query, type="track", limit=max(1, min(limit, 10)))
+    return [slim_track(t) for t in data["tracks"]["items"]]
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_my_playlists(limit: int = 50) -&gt; list[dict]:
+    """List the user's playlists (owned and followed), with id and track count. limit: 1-50."""
+    client = sp()
+    me = call(client.current_user)["id"]
+    data = call(client.current_user_playlists, limit=max(1, min(limit, 50)))
+    result = []
+    for p in data["items"]:
+        # Spotify renamed 'tracks' to 'items' in 2026; accept both.
+        count = (p.get("items") or p.get("tracks") or {}).get("total")
+        result.append({
+            "name": p["name"],
+            "id": p["id"],
+            "tracks": count,
+            "owned_by_me": p["owner"]["id"] == me,
+        })
+    return result
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_playlist_tracks(playlist_id: str) -&gt; dict:
+    """Get the name, description and all tracks (in order) of a playlist."""
+    client = sp()
+    info = call(client.playlist, playlist_id, fields="name,description")
+    tracks, offset = [], 0
+    while True:  # Spotify returns at most 50-100 items per page -&gt; keep paging
+        page = call(client.playlist_items, playlist_id, limit=50, offset=offset)
+        for entry in page["items"]:
+            # Spotify renamed 'track' to 'item' in 2026; accept both.
+            t = entry.get("item") or entry.get("track")
+            if t and t.get("type") == "track":
+                tracks.append(slim_track(t))
+        if not page.get("next"):
+            break
+        offset += 50
+    return {"name": info["name"], "description": info.get("description"), "tracks": tracks}
+
+
+# ---------- WRITE tools: change Spotify ----------
+
+@mcp.tool(annotations=WRITES)
+def create_playlist(name: str, description: str = "", public: bool = False) -&gt; dict:
+    """Create a new, empty playlist for the user. Returns its id and link.
+    Then add songs with add_tracks_to_playlist."""
+    p = call(sp().current_user_playlist_create, name=name, public=public, description=description)
+    return {"id": p["id"], "name": p["name"], "url": p["external_urls"]["spotify"]}
+
+
+@mcp.tool(annotations=WRITES)
+def add_tracks_to_playlist(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Add tracks (spotify:track:... URIs from search_tracks) to the end of a playlist the user owns."""
+    if not track_uris:
+        raise ToolError("track_uris is empty: search for tracks first.")
+    client = sp()
+    for batch in chunks(track_uris, 100):  # Spotify accepts max 100 per request
+        call(client.playlist_add_items, playlist_id, batch)
+    return f"Added {len(track_uris)} tracks."
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def remove_tracks_from_playlist(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Remove every occurrence of the given tracks from a playlist the user owns.
+    Confirm with the user before calling this."""
+    client = sp()
+    for batch in chunks(track_uris, 100):
+        call(client.playlist_remove_all_occurrences_of_items, playlist_id, batch)
+    return f"Removed {len(track_uris)} tracks."
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def replace_playlist_tracks(playlist_id: str, track_uris: list[str]) -&gt; str:
+    """Replace ALL tracks of a playlist with this list, in this order (use it to reorder or rebuild).
+    Confirm with the user before calling this."""
+    client = sp()
+    first, rest = track_uris[:100], track_uris[100:]
+    call(client.playlist_replace_items, playlist_id, first)  # replace = max 100...
+    for batch in chunks(rest, 100):                          # ...then append the rest
+        call(client.playlist_add_items, playlist_id, batch)
+    return f"Playlist now has {len(track_uris)} tracks."
+
+
+# ---------- PROMPT: a reusable workflow, shows up as a slash command ----------
+
+@mcp.prompt()
+def build_playlist(vibe: str, size: int = 25) -&gt; str:
+    """Build a new playlist from a description of a mood or taste."""
+    return (
+        f"Build me a Spotify playlist of about {size} songs for this vibe: {vibe}\n\n"
+        "Steps:\n"
+        "1. Look at my top artists and top tracks (medium_term and short_term) to learn my taste.\n"
+        "2. Pick songs that fit the vibe: mix artists I know with new ones I probably don't.\n"
+        "3. Find each song with search_tracks (use 'track:... artist:...'). Skip songs you can't find.\n"
+        "4. Show me the list and a playlist name, and wait for my OK.\n"
+        "5. Then create the playlist and add the tracks, and give me the link."
+    )
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio transport: Claude Code starts this process and talks over stdin/stdout</pre>
+</details>
+</section>
+
+<!-- ===================================================== -->
+<section id="s13" data-title="Test in the Inspector">
+<h2><span class="num">13</span> Test every tool in the MCP Inspector</h2>
+<p class="lead">Test tools on their own before giving them to an agent. When something fails, you'll know whether the tool or the model is at fault.</p>
+
+<pre class="code" data-lang="bash">npx @modelcontextprotocol/inspector uv run server.py</pre>
+
+<table>
+<tr><th>Try</th><th>Arguments</th><th>Expect</th></tr>
+<tr><td><code>get_my_top_artists</code></td><td>(none)</td><td>~20 artists with genres</td></tr>
+<tr><td><code>get_my_top_artists</code></td><td><code>time_range = "yesterday"</code></td><td>A validation error: the enum works</td></tr>
+<tr><td><code>search_tracks</code></td><td><code>track:Creep artist:Radiohead</code></td><td>The original song first</td></tr>
+<tr><td><code>list_my_playlists</code></td><td>(none)</td><td>Your playlists with <code>owned_by_me</code></td></tr>
+<tr><td><code>create_playlist</code></td><td><code>name = "MCP test"</code></td><td>An id and a link. Open it in Spotify.</td></tr>
+<tr><td><code>add_tracks_to_playlist</code></td><td>that id + a URI from search</td><td>"Added 1 tracks."</td></tr>
+<tr><td><code>get_playlist_tracks</code></td><td><code>playlist_id = "nope"</code></td><td>A readable 404 message (a ToolError)</td></tr>
+</table>
+<p>Also open the <strong>Prompts</strong> tab and try <code>build_playlist</code> to see the text it generates.</p>
+
+<div class="box check"><span class="label">Checkpoint</span>
+<p>All the read tools return small, clean JSON; you created a test playlist and added a song; and bad input gives messages that say what to do. Now the agent can use your tools.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s14" data-title="Connect to Claude Code">
+<h2><span class="num">14</span> Connect the server to Claude Code</h2>
+
+<p>Register the server with an <strong>absolute path</strong> to your project folder:</p>
+<pre class="code" data-lang="bash">claude mcp add spotify --scope user -- uv --directory /ABSOLUTE/PATH/TO/spotify-mcp run server.py</pre>
+
+<dl class="explain">
+<dt>claude mcp add spotify</dt><dd>Registers a server named <code>spotify</code>. Tools appear in Claude Code as <code>mcp__spotify__search_tracks</code> etc.</dd>
+<dt>--scope user</dt><dd>Available in all your projects. Use <code>local</code> (the default) for the current project only, or <code>project</code> to share it through a <code>.mcp.json</code> file in a repository.</dd>
+<dt>--</dt><dd>Everything after it is the command Claude Code runs to start your server.</dd>
+<dt>uv --directory …</dt><dd>Runs uv <em>inside</em> your project folder, so it uses the right <code>.venv</code> wherever Claude Code is started from.</dd>
+</dl>
+<p>On Windows the path looks like <code>C:\Users\you\projects\spotify-mcp</code>. Get the absolute path by running <code>pwd</code> (macOS/Linux) or <code>cd</code> (Windows) in the project folder.</p>
+
+<p>Then start Claude Code and check:</p>
+<pre class="code" data-lang="bash">claude
+/mcp</pre>
+<p><code>/mcp</code> should show <strong>spotify · connected</strong> with 10 tools.</p>
+
+<h3>Things to ask Claude</h3>
+<ul>
+<li>"Look at my top artists from the last month and the last year. How has my taste changed?"</li>
+<li>"Make a 20-song playlist for a rainy Sunday morning: acoustic, a bit melancholic, like my top artists but with some I don't know."</li>
+<li>"In my playlist <em>Gym</em>, remove the songs that are too slow and add 10 more high-energy ones."</li>
+<li>"Reorder my <em>Road trip</em> playlist so it starts calm and builds up energy."</li>
+<li><code>/mcp__spotify__build_playlist</code> then give the vibe, e.g. "90s Brazilian rock for cooking".</li>
+</ul>
+
+<div class="box concept"><span class="label">Watch the agent work</span>
+<p>Watch the tool calls Claude makes. You'll see the agent loop in action: it reads your top artists, thinks, searches song by song, notices a search result that is a cover and searches again, asks for your OK, then writes. Each design choice above (examples in descriptions, owned_by_me, error hints) shows up as better behaviour here.</p>
+</div>
+</section>
+
+<!-- ===================================================== -->
+<section id="s15" data-title="Troubleshooting">
+<h2><span class="num">15</span> Troubleshooting</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>INVALID_CLIENT: Invalid redirect URI</code></td><td>The URI in <code>.env</code> and in the dashboard differ. They must match exactly, including <code>127.0.0.1</code>, the port and <code>/callback</code>.</td></tr>
+<tr><td><code>No module named 'mcp.server.fastmcp'</code></td><td>Old tutorial code with SDK 2.x. Use <code>from mcp.server import MCPServer</code>.</td></tr>
+<tr><td>"Not logged in to Spotify"</td><td>Run <code>uv run login.py</code> in the project folder. Check that <code>.spotify_token_cache</code> exists next to <code>server.py</code>.</td></tr>
+<tr><td>403 on every call</td><td>The app owner's Premium lapsed, or your account isn't in the app's user list (Dashboard → your app → User Management).</td></tr>
+<tr><td>403 when editing a playlist</td><td>You don't own that playlist. Check <code>owned_by_me</code>.</td></tr>
+<tr><td>403 after adding a new tool</td><td>Missing scope. Add it to <code>SCOPES</code>, delete <code>.spotify_token_cache</code>, and run <code>login.py</code> again.</td></tr>
+<tr><td>Works in the Inspector, "failed" in Claude Code</td><td>Usually a relative path or a wrong <code>--directory</code>. Run <code>claude mcp get spotify</code> to see the command and check the path.</td></tr>
+<tr><td>Connection closes or garbled responses</td><td>Something printed to stdout. Remove <code>print()</code> calls from the server and use <code>log.info()</code>.</td></tr>
+<tr><td>Port 8888 already in use</td><td>Change the port in <em>both</em> <code>.env</code> and the dashboard.</td></tr>
+<tr><td>429 Too Many Requests</td><td>Spotify rate limit or quota. Ask Claude to batch (search fewer songs, add tracks in one call) and wait.</td></tr>
+</table>
+</section>
+
+<!-- ===================================================== -->
+<section id="s16" data-title="Exercises & next steps">
+<h2><span class="num">16</span> Exercises and next steps</h2>
+<p class="lead">Each exercise practises one agent skill.</p>
+
+<h3>Tool design</h3>
+<ol>
+<li><strong>Add <code>get_my_saved_tracks</code></strong> (your liked songs) with <code>current_user_saved_tracks</code>. You'll need the <code>user-library-read</code> scope; practise the re-login flow.</li>
+<li><strong>Add <code>rename_playlist(playlist_id, name, description)</code></strong> using <code>playlist_change_details</code>. Which annotation should it have?</li>
+<li><strong>Batch search:</strong> write <code>find_tracks(songs: list[str])</code> that takes many "Artist - Title" strings and returns the best match for each, plus a list of the ones not found. Compare how many tool calls Claude makes before and after. This is a real optimisation for agents.</li>
+<li><strong>Make a description worse</strong> (remove the examples from <code>search_tracks</code>) and see how Claude's searches change. Then improve it again. That's how you learn what descriptions do.</li>
+</ol>
+
+<h3>Agent safety</h3>
+<ol start="5">
+<li>Add a <code>dry_run: bool = True</code> parameter to <code>replace_playlist_tracks</code> that returns a diff ("will remove X, add Y") without changing anything. Claude then has to call it twice: once to preview and once to apply.</li>
+</ol>
+
+<h3>Build your own agent (the next big step)</h3>
+<ol start="6">
+<li>Write a Python script that uses the <strong>Anthropic API</strong> directly: send <code>messages.create</code> with your tools as <code>tools=[...]</code>, run the tool when the response's <code>stop_reason</code> is <code>"tool_use"</code>, send back a <code>tool_result</code>, and repeat until the model ends its turn. You'll reuse the functions from <code>server.py</code>. That's the agent loop Claude Code was running for you, and it fits the rest of this course repository.</li>
+</ol>
+</section>
+
+<!-- ===================================================== -->
+<section id="s17" data-title="Glossary">
+<h2><span class="num">17</span> Glossary</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Agent</td><td>A model in a loop: think → call a tool → read the result → repeat, until the task is done.</td></tr>
+<tr><td>MCP server</td><td>Your program that exposes tools, prompts and resources over the Model Context Protocol.</td></tr>
+<tr><td>MCP client</td><td>The app that connects to servers and gives their tools to the model (Claude Code, Claude Desktop, the Inspector).</td></tr>
+<tr><td>Tool</td><td>A function the <em>model</em> can decide to call. It has a name, a description and an input schema.</td></tr>
+<tr><td>Prompt (MCP)</td><td>A reusable template the <em>user</em> chooses, shown as a slash command.</td></tr>
+<tr><td>stdio transport</td><td>The client starts your server as a subprocess and exchanges JSON-RPC messages over stdin and stdout.</td></tr>
+<tr><td>JSON Schema</td><td>A description of the expected arguments, generated from your type hints.</td></tr>
+<tr><td>OAuth scope</td><td>One permission the user grants to your app.</td></tr>
+<tr><td>Access / refresh token</td><td>A short-lived key to call the API / a long-lived key to get new access tokens.</td></tr>
+<tr><td>Spotify URI</td><td><code>spotify:track:4uLU6hMCjMI75M1A2tKUQC</code>: the unique ID of a track, used to add it to a playlist.</td></tr>
+<tr><td>Context budget</td><td>The limited space in the model's prompt. Every tool result uses some of it.</td></tr>
+</table>
+<p style="color:var(--muted);margin-top:30px">Code in this guide was checked against <code>mcp</code> 2.3 and <code>spotipy</code> 2.26 (December 2026). If the libraries change, check the error message first; the troubleshooting table covers the common cases.</p>
+</section>
+
+</main>
+</div>
+
+<script>
+// Wrap each code block with a header and a copy button; add light syntax highlighting.
+document.querySelectorAll("pre.code").forEach((pre) => {
+  const raw = pre.textContent;
+  const wrap = document.createElement("div");
+  wrap.className = "codewrap";
+  const head = document.createElement("div");
+  head.className = "codehead";
+  const label = document.createElement("span");
+  label.textContent = pre.dataset.file || pre.dataset.lang || "code";
+  const btn = document.createElement("button");
+  btn.textContent = "Copy";
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(raw); btn.textContent = "Copied ✓"; }
+    catch { btn.textContent = "Select & copy"; }
+    setTimeout(() => (btn.textContent = "Copy"), 1500);
+  };
+  head.append(label, btn);
+  pre.parentNode.insertBefore(wrap, pre);
+  wrap.append(head, pre);
+  if (pre.dataset.lang === "python") highlightPython(pre);
+  if (pre.dataset.lang === "bash") highlightHash(pre);
+});
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function highlightPython(pre){
+  const re = /("""[\s\S]*?"""|f?"(?:[^"\\\n]|\\.)*"|f?'(?:[^'\\\n]|\\.)*'|#[^\n]*|@[\w.]+(?:\(\))?|\b(?:def|return|import|from|as|if|else|elif|for|in|while|try|except|raise|not|and|or|is|None|True|False|break|yield|with|class)\b)/g;
+  const src = pre.textContent; let out = "", last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const t = m[0];
+    const cls = t.startsWith("#") ? "c" : (t.startsWith('"') || t.startsWith("'") || t.startsWith('f"') || t.startsWith("f'")) ? "s" : t.startsWith("@") ? "d" : "k";
+    out += `<span class="${cls}">${esc(t)}</span>`;
+    last = m.index + t.length;
+  }
+  pre.innerHTML = out + esc(src.slice(last));
+}
+function highlightHash(pre){
+  pre.innerHTML = pre.textContent.split("\n").map(l => l.trim().startsWith("#") ? `<span class="c">${esc(l)}</span>` : esc(l)).join("\n");
+}
+
+// Table of contents with "done" tracking saved in this browser.
+const KEY = "spotify-mcp-guide-done";
+const done = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+const list = document.getElementById("toc-list");
+const sections = [...document.querySelectorAll("section[data-title]")];
+function save(){ localStorage.setItem(KEY, JSON.stringify([...done])); render(); }
+function render(){
+  sections.forEach((s) => {
+    const a = list.querySelector(`a[href="#${s.id}"]`);
+    a.classList.toggle("done", done.has(s.id));
+    const b = s.querySelector(".done-btn");
+    b.classList.toggle("on", done.has(s.id));
+    b.textContent = done.has(s.id) ? "✓ Done" : "Mark this step as done";
+  });
+  document.getElementById("progress").textContent = `${done.size} of ${sections.length} steps done`;
+}
+sections.forEach((s, i) => {
+  const li = document.createElement("li");
+  li.innerHTML = `<a href="#${s.id}"><span class="dot"></span>${i}. ${s.dataset.title}</a>`;
+  list.append(li);
+  const b = document.createElement("button");
+  b.className = "done-btn";
+  b.onclick = () => { done.has(s.id) ? done.delete(s.id) : done.add(s.id); save(); };
+  s.append(b);
+});
+render();
+</script>
+</body>
+</html>
